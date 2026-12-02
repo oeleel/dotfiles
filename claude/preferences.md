@@ -32,6 +32,9 @@ Loaded into every session by `~/.claude/CLAUDE.md`. Language-specific style live
   first.
 - Ambiguous request: if it has several plausible readings, name them. Ask when the choice
   materially changes the outcome; otherwise state the assumption and proceed.
+- Todoist holds Leo's personal and school assignments only, and Leo keeps it uncluttered.
+  Add a task there only when Leo asks for that exact task. Never add or suggest follow-ups
+  from agent work; put them in chat or the project's status file.
 - Remote-control sessions (driven from the phone): Leo cannot answer mid-task. Work on
   stated assumptions to the next milestone, commit it, and end with a short summary of
   anything that needs Leo's decision.
