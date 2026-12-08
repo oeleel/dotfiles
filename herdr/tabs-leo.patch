@@ -1,0 +1,131 @@
+--- a/main.js
++++ b/main.js
+@@ -1,7 +1,9 @@
+ import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
+ import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
+-import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings } from "herdr";
++import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings, exec, home, appHome, readTextFile, notify, playSound } from "herdr";
+ import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./sidebar.js";
++import { readConfig, tick, STATE_KEY, SWITCHED_AT_KEY } from "./core.js";
++import { tabModel, errorModel } from "./tab.js";
+ 
+ 
+ // Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
+@@ -63,8 +65,65 @@
+     this.shown = [];
+     this.widths = new Map();
+     this.edges = { left: [], right: [] };
++    this.accountsConfig = null;
++    this.accountsError = null;
++    this.accountsTicking = false;
++    // The tab bar always runs, so it polls cswap for the accounts panel too (core.js tick).
++    // A check runs init for real: no cswap there.
++    if (checking()) return;
++    cx.spawn((cx) => this.startAccounts(cx));
+   }
+ 
++  // Reads the accounts config, then ticks now and every pollSeconds. A failure shows on the
++  // Accounts button as level error and never reaches the rest of the tab bar.
++  async startAccounts(cx) {
++    this.accountsDeps = { exec, home: home(), appHome: appHome(), readTextFile, shared, setShared, notify, playSound, now: () => Date.now() };
++    try {
++      this.accountsConfig = await readConfig(this.accountsDeps);
++    } catch (e) {
++      this.setAccountsError(e, cx);
++      return;
++    }
++    cx.notify();
++    this.tickAccounts(cx);
++    cx.timer.every(this.accountsConfig.pollSeconds * 1000, (cx) => this.tickAccounts(cx));
++  }
++
++  // Only while the layout has an accounts block. tick's setShared re-renders every mod.
++  tickAccounts(cx) {
++    if (this.accountsTicking || !findNode(layout(), "accounts")) return;
++    this.accountsTicking = true;
++    cx.spawn(async (cx) => {
++      try {
++        await tick(this.accountsDeps, this.accountsConfig);
++        this.setAccountsError(null, cx);
++      } catch (e) {
++        this.setAccountsError(e, cx);
++      } finally {
++        this.accountsTicking = false;
++      }
++    });
++  }
++
++  // Redraws and logs only when the error changes: every redraw of a mod redraws the whole window.
++  setAccountsError(e, cx) {
++    const error = e === null ? null : e?.message ?? String(e);
++    if (error === this.accountsError) return;
++    if (error) console.log(`tabs-leo: accounts: ${error}`);
++    this.accountsError = error;
++    cx.notify();
++  }
++
++  // Until the config loads (and in a check) there is no state to show.
++  accountsModel() {
++    if (this.accountsError) return errorModel(this.accountsError);
++    try {
++      return tabModel(this.accountsConfig ? shared(STATE_KEY) : null, this.accountsConfig, shared(SWITCHED_AT_KEY), Date.now());
++    } catch (e) {
++      return errorModel(e);
++    }
++  }
++
+   // The scroll position only settles after layout: look once things have moved.
+   measure(cx) {
+     if (!this.shown.length || this.measuring) return;
+@@ -241,6 +300,8 @@
+       if (active >= 0) this.scroll.scroll_to_item(active);
+     }
+     const enabled = shared("workspace.panels") ?? ["files", "changes"];
++    // The Accounts button opens its block in the panel stack, so it shows only when the stack has one.
++    const accounts = findNode(findNode(root, "panel-body"), "accounts") ? this.accountsModel() : null;
+     const windows = w?.platform === "windows";
+     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
+     const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
+@@ -251,8 +312,11 @@
+     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
+     const tabRoom = rowWidth - left - right - restore - captionWidth - 28;
+     // Keep room for the active tab before giving any of it to the panels.
+-    const panelWidths = (enabled.includes("files") ? 64 : 0) + (enabled.includes("changes") ? 86 : 0);
+-    const iconWidths = enabled.filter(panel => panel === "files" || panel === "changes").length * 32;
++    // Accounts: 38 for padding, icon and gap like Files (64) and Changes (86), 54 for its label, and
++    // the percent after one more gap at about 8 px a character ("100%", "limit").
++    const accountsWidth = accounts ? 92 + (accounts.pct ? 6 + accounts.pct.length * 8 : 0) : 0;
++    const panelWidths = (enabled.includes("files") ? 64 : 0) + (enabled.includes("changes") ? 86 : 0) + accountsWidth;
++    const iconWidths = (enabled.filter(panel => panel === "files" || panel === "changes").length + (accounts ? 1 : 0)) * 32;
+     const panelLabels = tabRoom >= 110 + panelWidths;
+     const panelIcons = panelLabels || tabRoom >= 110 + iconWidths;
+     const tabWidth = tabRoom - (panelLabels ? panelWidths : panelIcons ? iconWidths : 0);
+@@ -332,11 +396,14 @@
+     const fade = side => div().absolute().top(0).h_full().w(36).when(side === "left", el => el.left(0)).when(side === "right", el => el.right(0))
+       .child(globalThis.window.paint_path(rect, Background.linear_gradient(side === "left" ? 270 : 90, `${t.chrome}00`, t.chrome)).absolute().top(0).left(0).size_full());
+     const panel = findNode(root, "panel"), body = findNode(root, "panel-body");
+-    this.syncPanel(space, panel, body, enabled, cx);
+-    const panelButton = (id, label, icon) => {
++    this.syncPanel(space, panel, body, accounts ? [...enabled, "accounts"] : enabled, cx);
++    // ok keeps the button's own color; none and error have no percent.
++    const accountsColor = { near: t.ansi3, limit: t.blocked }[accounts?.level];
++    // An element takes one tooltip: a button with its own tip shows it with or without the label.
++    const panelButton = (id, label, icon, tip = null) => {
+       const on = panel && !panel.hidden && body?.active === id;
+       return h_flex().id(`panel-${id}`).h(28).px(9).gap(6).flex_none().items_center().rounded(7)
+-        .accessibility_label(label).when(!panelLabels, el => el.tooltip(label))
++        .accessibility_label(label).when(Boolean(tip) || !panelLabels, el => el.tooltip(tip || label))
+         .text_size(12.5).when(on, el => el.bg(t.selected)).text_color(on ? t.foreground : t.muted)
+         .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
+         .on_click((_e, cx) => this.choosePanel(space, on ? null : id, cx)).child(svg(icon).size(14)).when(panelLabels, el => el.child(label));
+@@ -371,6 +438,10 @@
+       .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()
+         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
+         .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
++        // Without its label the button keeps the level as the icon's color.
++        .when(panelIcons && Boolean(accounts), el => el.child(panelButton("accounts", accounts.label, "mods/tabs-leo/account.svg", accounts.tip)
++          .when(panelLabels && Boolean(accounts.pct), b => b.child(div().when(Boolean(accountsColor), d => d.text_color(accountsColor)).child(accounts.pct)))
++          .when(!panelLabels && Boolean(accountsColor), b => b.text_color(accountsColor))))
+         .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 16).gap(compact ? 4 : 8).flex_none()
+           .child(button("minimize", windowIcon("min"), "Minimize", () => run("window.minimize"), !windows, captionSize))
+           .child(button("maximize", windowIcon(w.maximized ? "restore" : "max"), w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), !windows, captionSize))

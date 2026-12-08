@@ -1,43 +1,37 @@
---- a/main.js
-+++ b/main.js
-@@ -2,8 +2,12 @@
- 
- import { View, div, image, svg } from "gpui-kit";
- import { v_flex, h_flex } from "gpui-base";
--import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
-+import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, exec, home, checking } from "herdr";
+--- a/agents.js
++++ b/agents.js
+@@ -1,10 +1,13 @@
+ import { div, image, svg } from "gpui-kit";
+ import { h_flex } from "gpui-base";
+-import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
++import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions, exec, home, openOverlay } from "herdr";
 +import { loadSessionNames } from "./sessions.js";
  
+ const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
+ const urgency = status => rank[status] ?? 0;
+ const sections = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" };
 +// Session names change only when a Claude Code session starts, ends or is renamed.
 +const SESSION_POLL_MS = 5000;
-+
- function find(node, id) {
-   if (node?.id === id) return node;
-   for (const child of node?.children ?? []) {
-@@ -83,7 +87,7 @@
+ export const groupedBySpace = () => shared("agents.sort") === "grouped";
  
- export default class Agents extends View {
-   init(_props, cx) {
--    if (props()?.sortMenu) return;
-+    if (props()?.sortMenu || props()?.agentMenu) return;
-     this.folded = new Set();
-     // Each agent's last state and when it changed (ms), kept across restarts.
-     try { this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}"); } catch { this.changed = {}; }
-@@ -93,8 +97,43 @@
-     if (!this.pendingPins.length) localStorage.removeItem("pins");
-     this.migratingPins = new Set();
-     cx.timer.every(30000, (cx) => cx.notify());
+ // Keep the same title rules as the shipped Agents list.
+@@ -90,8 +93,71 @@
+     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
+ 
+     if (persist) cx.timer.every(30000, cx => { if (window()?.visible && agents().length) cx.notify(); });
++
++    // persist is false in a check, which runs this for real: no sessions to read there.
 +    this.sessions = new Map();
-+    if (checking()) return;
++    if (!persist) return;
 +    this.refreshSessions(cx);
-+    cx.timer.every(SESSION_POLL_MS, (cx) => this.refreshSessions(cx));
++    cx.timer.every(SESSION_POLL_MS, cx => this.refreshSessions(cx));
    }
  
 +  // Redraws only when a name changed: every redraw of a mod redraws the whole window.
 +  refreshSessions(cx) {
 +    if (this.loadingSessions) return;
 +    this.loadingSessions = true;
-+    cx.spawn(async (cx) => {
++    cx.spawn(async cx => {
 +      let names;
 +      try {
 +        names = await loadSessionNames(exec, home());
@@ -64,13 +58,6 @@
 +    return name ? `Claude session: ${name}` : null;
 +  }
 +
-   // Stamps agents whose state changed. Done and idle count as one: looking at a
-   // finished agent turns done into idle, and looking isn't the agent doing anything.
-   track(list, now) {
-@@ -166,6 +205,57 @@
-         .when(s.id === on, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(14).flex_none().text_color(t.foreground)))));
-   }
- 
 +  // Right-click on an agent row: the menu acts on the row clicked, not the focused agent.
 +  // An item is [label, icon, command, args]. Rename asks for the name; Close ends the terminal.
 +  openAgentMenu(a) {
@@ -81,106 +68,111 @@
 +    ]);
 +  }
 +
-+  // A sub-agent has a pane only when kept: without one it can take a tab, with one it can go back.
-+  openSubMenu(k) {
-+    const kept = this.listed.has(k.address);
++  // A helper has a pane only when kept: without one it can take a tab, with one it can go back.
++  openSubMenu(k, listed) {
 +    this.openMenu([
 +      ["Peek", "search", "terminal.peek", { terminal: k.address }],
-+      kept
++      listed.has(k.address)
 +        ? ["Send back to parent", "archive", "terminal.park", { terminal: k.address }]
 +        : ["Keep as tab", "plus", "terminal.keep", { terminal: k.address }],
 +      ["Close", "x", "terminal.kill", { terminal: k.address }],
 +    ]);
 +  }
 +
++  // menus.js draws it, in the sidebar's own menu style.
 +  openMenu(items) {
 +    openOverlay({ mod: "agents-menu", kind: "popup", width: 200, props: { agentMenu: items } });
 +  }
 +
-+  agentMenu(t, items) {
-+    return v_flex()
-+      .w_full()
-+      .p(5)
-+      .bg(t.popover)
-+      .text_size(12.8)
-+      .children(items.map(([label, icon, command, args]) => v_flex()
-+        .when(icon === "x", (el) => el.child(div().mx(7).my(4).h(1).bg(t.border)))
-+        .child(h_flex()
-+          .id(`agent-menu-${command}`)
-+          .h(31)
-+          .px(8)
-+          .gap(9)
-+          .rounded(7)
-+          .items_center()
-+          .text_color(t.foreground)
-+          .hover((el) => el.bg(t.hover))
-+          .on_click(() => {
-+            closeOverlay(props().overlay);
-+            run(command, args);
-+          })
-+          .child(svg(`mods/workspace-chrome/${icon}.svg`).size(14).flex_none().text_color(t.muted))
-+          .child(div().flex_1().child(label)))));
+   restorePins(all) {
+     const stored = localStorage.getItem("agents.pendingPins");
+     if (!stored) return;
+@@ -199,13 +265,14 @@
+     return h_flex().id(`agent-${a.address}`).h(30).px(8).gap(7).rounded(7).flex_none().items_center()
+       .when(a.focused, el => el.bg(t.selected))
+       .hover(s => s.bg(t.hover)).cursor_pointer()
+-      .tooltip([a.space_name, detail, machine].filter(Boolean).join(" · "))
++      .tooltip([a.space_name, detail, machine, this.sessionTip(a.address)].filter(Boolean).join(" · "))
+       .on_hover((over, cx) => {
+         if (over) this.hovered = a.address;
+         else if (this.hovered === a.address) this.hovered = null;
+         cx.notify();
+       })
+       .on_click(() => run("pane.focus", { pane: a.pane }))
++      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openAgentMenu(a); })
+       .when(Boolean(pic), el => el.child(div().id(`agent-icon-${a.address}`).flex_none().child(pic)
+         .when(members.length > 0 && !forced, icon => icon.on_click(toggle))))
+       .child(h_flex().flex_1().min_w(0).items_center().gap(5)
+@@ -234,9 +301,12 @@
+ 
+   subRow(t, parent, { terminal: k, status, lines }, shown, listed, byPriority) {
+     const pic = appIcon(k.program, 14, t);
++    const tip = this.sessionTip(k.address);
+     return h_flex().id(`helper-${parent}-${k.address}`).h(26).pl(28).pr(8).rounded(7).flex_none().items_center()
+       .when(k.address === shown, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
++      .when(Boolean(tip), el => el.tooltip(tip))
+       .on_click(() => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }))
++      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openSubMenu(k, listed); })
+       .children(lines.map(line => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
+         .when(Boolean(line), el => el.border_l(1.5).border_color(t.input))
+         .when(line === "└" || line === "├", el => el.border_b(1.5).rounded_bl(6))))
+@@ -291,7 +361,9 @@
+     // A fixed cell centered in the rail: the rail is wider where window buttons sit above it.
+     if (rail) return ordered.map(({ agent: a }, i) => h_flex().flex_none().justify_center().child(h_flex().id(`agent-${a.address}`).w(36).h(26).px(1).gap(3)
+       .rounded(6).flex_none().items_center().when(a.focused, el => el.bg(t.selected)).hover(s => s.bg(t.hover))
+-      .tooltip(`${a.space_name} · ${a.tab_name}`).on_click(() => run("pane.focus", { pane: a.pane }))
++      .tooltip([`${a.space_name} · ${a.tab_name}`, this.sessionTip(a.address)].filter(Boolean).join(" · "))
++      .on_click(() => run("pane.focus", { pane: a.pane }))
++      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openAgentMenu(a); })
+       .child(h_flex().flex_1().min_w(0).justify_end().child(appIcon(a.program, 15, t) ?? div().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1))))
+       .child(mark(t, a.status, true))));
+ 
+--- a/main.js
++++ b/main.js
+@@ -9,7 +9,7 @@
+ export default class SheetSide extends View {
+   init(_props, cx) {
+     const options = props();
+-    if (options?.menu) { this.menu = new SidebarMenu(options, cx); return; }
++    if (options?.menu || options?.agentMenu) { this.menu = new SidebarMenu(options, cx); return; }
+     this.part = options?.part ?? "spaces";
+     const persist = !checking();
+     if (this.part === "spaces") {
+--- a/menus.js
++++ b/menus.js
+@@ -61,6 +61,7 @@
+     this.colors = false;
+     this.focus = cx.focus_handle();
+     this.focus.focus();
++    if (options.agentMenu) return;
+     if (options.menu !== "space") {
+       this.scroll = ScrollHandle.new();
+       cx.spawn(async cx => {
+@@ -130,6 +131,18 @@
+     ];
+   }
+ 
++  // An agent row's right-click menu, built by agents.js as [label, icon, command, args]. It acts
++  // on the row clicked, not the focused agent. Close sits apart, as in the space menu.
++  agentItems() {
++    return this.options.agentMenu.map(([label, glyph, command, args]) => ({
++      label, icon: glyph, separated: glyph === "x",
++      action: () => {
++        closeOverlay(props().overlay);
++        run(command, args);
++      },
++    }));
 +  }
 +
-   peek(addr) {
-     run("terminal.peek", { terminal: addr });
+   chooseColor(token) {
+     const id = this.options.space;
+     if (spaces().some(s => s.id === id)) setShared("space.colors", { ...(shared("space.colors") ?? {}), [id]: token });
+@@ -137,7 +150,7 @@
    }
-@@ -187,6 +277,7 @@
-     const st = kidStatus(k, this.listed);
-     const pic = icon(k.program, 14, t.foreground);
-     const on = k.address === shown;
-+    const tip = this.sessionTip(k.address);
-     return h_flex()
-       .id(`sub-${k.address}`)
-       .pl(39)
-@@ -199,7 +290,9 @@
-       .text_size(12.5)
-       .when(on, (el) => el.bg(t.raised))
-       .hover((s) => s.bg(t.hover))
-+      .when(Boolean(tip), (el) => el.tooltip(tip))
-       .on_click(() => (this.listed.has(k.address) ? run("pane.focus", { terminal: k.address }) : this.peek(k.address)))
-+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openSubMenu(k); })
-       .children(s.lines.map(l => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
-         .when(Boolean(l), el => el.border_l(1.5).border_color(t.input))
-         .when(l === "└" || l === "├", el => el.border_b(1.5).rounded_bl(6))))
-@@ -222,6 +315,7 @@
-   render(cx) {
-     const t = theme();
-     if (props()?.sortMenu) return this.sortMenu(t);
-+    if (props()?.agentMenu) return this.agentMenu(t, props().agentMenu);
-     const collapsed = narrow();
-     const sort = sortOf();
-     let list = agents();
-@@ -305,6 +399,7 @@
-       const more = detail.get(a.address);
-       // An agent on another machine (`vps/t7`) says which.
-       const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
-+      const tip = this.sessionTip(a.address);
-       if (collapsed) {
-         return h_flex()
-           .id(`ag-${a.address}`)
-@@ -317,7 +412,9 @@
-           .gap(4)
-           .when(a.focused, (el) => el.bg(t.selected))
-           .hover((s) => s.bg(t.hover))
-+          .when(Boolean(tip), (el) => el.tooltip(tip))
-           .on_click(() => run("pane.focus", { pane: a.pane }))
-+          .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openAgentMenu(a); })
-           .child(div().flex_1().min_w(0).whitespace_nowrap().text_right().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1)))
-           .child(h_flex().w(14).flex_none().items_center().justify_center().child(this.status(t, a, true)));
-       }
-@@ -356,12 +453,14 @@
-         .when(a.focused, (el) => el.bg(t.selected))
-         .cursor_pointer()
-         .hover((s) => s.bg(t.hover))
-+        .when(Boolean(tip), (el) => el.tooltip(tip))
-         .on_hover((on, cx) => {
-           if (on) this.hovered = a.address;
-           else if (this.hovered === a.address) this.hovered = null;
-           cx.notify();
-         })
-         .on_click(() => run("pane.focus", { pane: a.pane }))
-+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openAgentMenu(a); })
-         .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)
-           .when(subs.length > 0, el => el.on_click((_e, cx) => {
-             cx.stop_propagation();
+ 
+   render(t) {
+-    const menu = this.options.menu === "space" ? this.spaceItems() : this.machines();
++    const menu = this.options.agentMenu ? this.agentItems() : this.options.menu === "space" ? this.spaceItems() : this.machines();
+     const selected = shared("space.colors")?.[this.options.space] ?? DEFAULT_COLOR;
+     return v_flex().id("sheet-side-menu").track_focus(this.focus).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
+       .when(Boolean(this.scroll) && menu.length > 9, el => el.h(300).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll))

@@ -5,7 +5,7 @@
 #   systemctl --user daemon-reload && systemctl --user enable --now herdr-remod.path herdr-remod.service
 # Log: journalctl --user -u herdr-remod
 [Unit]
-Description=Rebuild the patched Herdr agents panel from the shipped one
+Description=Rebuild the Herdr clones, the accounts mod and the main-leo layout
 OnFailure=herdr-remod-failed.service
 
 [Service]

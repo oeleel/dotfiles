@@ -44,8 +44,10 @@ instead (`docs/macbook-dev-inventory.md` section 4). To pick up new kit skills a
 for d in ~/N2O/n2o-kit/skills/*/; do ln -sfn "$d" ~/.claude/skills/"$(basename "$d")"; done
 ```
 
-Herdr agents panel rebuild: on macOS install `herdr/dev.leolee.herdr-remod.plist`; on Linux
-install the systemd user units in `herdr/systemd/` (commands in `herdr-remod.service`).
+Herdr rebuild (`herdr/herdr-remod`: the patched agents list, the Accounts button and panel, and
+the main-leo layout): on macOS install `herdr/dev.leolee.herdr-remod.plist`; on Linux install the
+systemd user units in `herdr/systemd/` (commands in `herdr-remod.service`). It needs `jq` and
+`rsync`; the Accounts panel needs `cswap` (claude-swap).
 
 Updates on the Arch desktop: `omarchy-update` updates the system, AUR and mise tools, then runs
 `omarchy/hooks/post-update.d/dev-tools.hook` for npm global CLIs, treg, claude-swap and a clean
