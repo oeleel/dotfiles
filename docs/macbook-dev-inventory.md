@@ -217,8 +217,8 @@ when a task asks for it.
 | Mac item | Desktop action |
 |---|---|
 | Herdr desktop app (`Herdr.app`, `herdr-core`, `hc` 0.1.22) | Already on the desktop; the Hyprland config refers to it |
-| `dev.leolee.herdr-remod` launchd job, which rebuilds the patched agents panel when Herdr updates | Needs a systemd user path unit on Linux. `~/dotfiles/herdr/herdr-remod` is the script; its tests run with `node --test ~/dotfiles/herdr/tests/*.test.mjs` |
-| Herdr Accounts panel | In progress on dotfiles branch `feature/herdr-accounts`; not on `main` |
+| `dev.leolee.herdr-remod` launchd job, which rebuilds the Herdr clones, the accounts mod and the main-leo layout when Herdr updates | On Linux: the systemd user units in `herdr/systemd/`. `~/dotfiles/herdr/herdr-remod` is the script; its tests run with `node --test ~/dotfiles/herdr/tests/*.test.mjs` |
+| Herdr Accounts panel (`herdr/accounts/`, Accounts button in the tab bar) | On `main` since 2026-12-08, installed by `herdr-remod`; needs `cswap` |
 | cmux (Ghostty-based terminal for agents) | macOS only. The `overnight-queue` skill depends on cmux, so it does not run on the desktop |
 | `apple-mcp`, `mcp-server-apple-reminders` (npm globals) | macOS only, and not configured in Claude. Skip |
 | `chrome-devtools-mcp` (npm global) | Not configured in Claude. Skip |
