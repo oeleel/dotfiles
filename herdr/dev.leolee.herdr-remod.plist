@@ -21,10 +21,12 @@
   <key>WatchPaths</key>
   <array>
     <string>/Users/leolee/.config/herdr-app/installed.json</string>
-    <string>/Users/leolee/.config/herdr-app/mods/agents</string>
-    <string>/Users/leolee/.config/herdr-app/mods/agents/main.js</string>
-    <string>/Users/leolee/.config/herdr-app/mods/tabs</string>
-    <string>/Users/leolee/.config/herdr-app/mods/tabs/main.js</string>
+    <string>/Users/leolee/.config/herdr-app/mods/sheet-side</string>
+    <string>/Users/leolee/.config/herdr-app/mods/sheet-side/main.js</string>
+    <string>/Users/leolee/.config/herdr-app/mods/sheet-side/agents.js</string>
+    <string>/Users/leolee/.config/herdr-app/mods/sheet-side/menus.js</string>
+    <string>/Users/leolee/.config/herdr-app/mods/sheet-tabs</string>
+    <string>/Users/leolee/.config/herdr-app/mods/sheet-tabs/main.js</string>
     <string>/Users/leolee/.config/herdr-app/layouts/main.json</string>
     <string>/Users/leolee/dotfiles/herdr/agents-menu.patch</string>
     <string>/Users/leolee/dotfiles/herdr/agents-menu/sessions.js</string>

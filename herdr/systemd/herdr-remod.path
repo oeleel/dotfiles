@@ -1,16 +1,33 @@
-# Linux counterpart of dev.leolee.herdr-remod.plist: rebuild the patched agents panel when
-# Herdr rewrites its shipped files (it does so when it starts after an update).
+# Linux counterpart of dev.leolee.herdr-remod.plist: rebuild the Herdr clones, the accounts mod
+# and the main-leo layout when Herdr rewrites its shipped files (it does so when it starts after
+# an update) or a source file here changes.
 # Install: see herdr-remod.service.
 [Unit]
-Description=Watch the shipped Herdr agents mod and main layout
+Description=Watch the shipped Herdr sheet mods, the main layout and the remod sources
 
 [Path]
 PathChanged=%h/.config/herdr-app/installed.json
-PathChanged=%h/.config/herdr-app/mods/agents
-PathChanged=%h/.config/herdr-app/mods/agents/main.js
+PathChanged=%h/.config/herdr-app/mods/sheet-side
+PathChanged=%h/.config/herdr-app/mods/sheet-side/main.js
+PathChanged=%h/.config/herdr-app/mods/sheet-side/agents.js
+PathChanged=%h/.config/herdr-app/mods/sheet-side/menus.js
+PathChanged=%h/.config/herdr-app/mods/sheet-tabs
+PathChanged=%h/.config/herdr-app/mods/sheet-tabs/main.js
 PathChanged=%h/.config/herdr-app/layouts/main.json
 PathChanged=%h/dotfiles/herdr/agents-menu.patch
 PathChanged=%h/dotfiles/herdr/agents-menu/sessions.js
+PathChanged=%h/dotfiles/herdr/tabs-leo.patch
+PathChanged=%h/dotfiles/herdr/tabs-leo
+PathChanged=%h/dotfiles/herdr/tabs-leo/account.svg
+PathChanged=%h/dotfiles/herdr/accounts
+PathChanged=%h/dotfiles/herdr/accounts/mod.json
+PathChanged=%h/dotfiles/herdr/accounts/config.json
+PathChanged=%h/dotfiles/herdr/accounts/main.js
+PathChanged=%h/dotfiles/herdr/accounts/accounts.js
+PathChanged=%h/dotfiles/herdr/accounts/resume.js
+PathChanged=%h/dotfiles/herdr/accounts/core.js
+PathChanged=%h/dotfiles/herdr/accounts/tab.js
+PathChanged=%h/dotfiles/herdr/accounts/add-account.sh
 Unit=herdr-remod.service
 
 [Install]

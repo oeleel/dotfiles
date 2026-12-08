@@ -4,9 +4,11 @@
 # Herdr replaces its shipped mods and layouts on every update, and it never updates a clone.
 # This script makes the clones follow the shipped files. Each clone is the shipped mod, renamed
 # as `mod.clone` renames it, with <clone>.patch applied and every file in <clone>/ added:
-#   agents-menu, from `agents`: the right-click menu and the session-name hover.
-#   tabs-leo, from `tabs`: the Accounts button in the tab bar. Its patch also imports core.js,
-#     tab.js, accounts.js and resume.js from accounts/, which go in as they are.
+#   agents-menu, from `sheet-side`: the right-click menu and the session-name hover on the
+#     agents list. Only the sidebar's agents block uses it; the other sheet-side blocks stay
+#     on the shipped mod.
+#   tabs-leo, from `sheet-tabs`: the Accounts button in the tab bar. Its patch also imports
+#     core.js, tab.js, accounts.js and resume.js from accounts/, which go in as they are.
 # It also installs Leo's own `accounts` mod from accounts/ (without the fixtures and tests).
 # The main-leo layout is the shipped `main` layout with the agents and tabs blocks pointed at
 # the installed clones and one accounts block: last in the right-side panel-body stack, which
@@ -22,9 +24,11 @@ set -euo pipefail
 
 readonly APP_HOME="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 readonly SOURCE_DIR="$(cd "$(dirname "$0")" && pwd)"
-readonly AGENTS_SHIPPED_MOD="agents"
+readonly AGENTS_SHIPPED_MOD="sheet-side"
+# The shipped layout has one sheet-side block per sidebar part; this prop picks the agents one.
+readonly AGENTS_PART="agents"
 readonly AGENTS_MOD="agents-menu"
-readonly TABS_SHIPPED_MOD="tabs"
+readonly TABS_SHIPPED_MOD="sheet-tabs"
 readonly TABS_MOD="tabs-leo"
 readonly ACCOUNTS_SOURCE_DIR="$SOURCE_DIR/accounts"
 readonly ACCOUNTS_MOD="accounts"
@@ -126,10 +130,13 @@ build_accounts() {
   install_mod "$built_accounts_dir" "$accounts_dir"
 }
 
-# Prints how many objects in a layout file ($3) match a jq condition ($1) on $name ($2).
+# Prints how many objects in a layout file ($3) match a jq condition ($1) on $name ($2) and
+# $part (AGENTS_PART).
 count_in_layout() {
-  jq --arg name "$2" "[.. | objects | select($1)] | length" "$3"
+  jq --arg name "$2" --arg part "$AGENTS_PART" "[.. | objects | select($1)] | length" "$3"
 }
+# The block that holds the agents list, on whichever mod $name says.
+readonly AGENTS_BLOCK='.content.mod? == $name and .content.props.part? == $part'
 
 # The layout: the shipped one, built after the mods so it names only installed mods. Each
 # block stays on its shipped mod until the clone is installed. The accounts block goes into
@@ -142,9 +149,9 @@ build_layout() {
     return
   fi
   local found holds where agents_mod="$AGENTS_SHIPPED_MOD" tabs_mod="$TABS_SHIPPED_MOD" accounts_in=""
-  found="$(count_in_layout '.content.mod? == $name' "$AGENTS_SHIPPED_MOD" "$shipped_layout_file")"
+  found="$(count_in_layout "$AGENTS_BLOCK" "$AGENTS_SHIPPED_MOD" "$shipped_layout_file")"
   if [ "$found" != "1" ]; then
-    warn "expected 1 $AGENTS_SHIPPED_MOD block in the shipped $SHIPPED_LAYOUT layout, found $found"
+    warn "expected 1 $AGENTS_SHIPPED_MOD block with part $AGENTS_PART in the shipped $SHIPPED_LAYOUT layout, found $found"
     return
   fi
   found="$(count_in_layout '.content.mod? == $name' "$TABS_SHIPPED_MOD" "$shipped_layout_file")"
@@ -168,17 +175,17 @@ build_layout() {
   fi
   # jq prints the 2-space format Herdr ships, and the same input always gives the same
   # bytes, so `cmp` below still finds a current layout current.
-  if ! jq --arg agents "$AGENTS_SHIPPED_MOD" --arg agents_mod "$agents_mod" \
+  if ! jq --arg agents "$AGENTS_SHIPPED_MOD" --arg agents_mod "$agents_mod" --arg part "$AGENTS_PART" \
     --arg tabs "$TABS_SHIPPED_MOD" --arg tabs_mod "$tabs_mod" \
     --arg accounts_in "$accounts_in" --arg panel "$PANEL_STACK" --arg sidebar "$SIDEBAR_COLUMN" \
     --argjson panel_block "$PANEL_ACCOUNTS_BLOCK" --argjson sidebar_block "$SIDEBAR_ACCOUNTS_BLOCK" '
-    (.. | objects | select(.content.mod? == $agents) | .content.mod) = $agents_mod
+    (.. | objects | select(.content.mod? == $agents and .content.props.part? == $part) | .content.mod) = $agents_mod
     | (.. | objects | select(.content.mod? == $tabs) | .content.mod) = $tabs_mod
     | if $accounts_in == $panel then
         (.. | objects | select(.id == $panel and .type == "stack") | .children) += [$panel_block]
       elif $accounts_in == $sidebar then
         (.. | objects | select(.id == $sidebar) | .children) |=
-          [.[] | ., (select(.content.mod? == $agents_mod) | $sidebar_block)]
+          [.[] | ., (select(.content.mod? == $agents_mod and .content.props.part? == $part) | $sidebar_block)]
       else . end
   ' "$shipped_layout_file" > "$built_layout_file" 2>"$build_dir/jq.log"; then
     warn "jq could not build the $LAYOUT layout: $(tr '\n' ' ' < "$build_dir/jq.log")"
