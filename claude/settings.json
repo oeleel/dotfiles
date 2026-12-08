@@ -1,4 +1,7 @@
 {
+  "env": {
+    "CLAUDE_CODE_DISABLE_FAST_MODE": "1"
+  },
   "permissions": {
     "allow": [
       "Bash(gh pr merge:*)"
@@ -6,10 +9,6 @@
     "defaultMode": "auto"
   },
   "model": "fable",
-  "env": {
-    "CLAUDE_CODE_DISABLE_FAST_MODE": "1"
-  },
-  "switchModelsOnFlag": false,
   "hooks": {
     "PreToolUse": [
       {
@@ -96,10 +95,49 @@
     "type": "command",
     "command": "bash ~/.claude/statusline-command.sh"
   },
+  "enabledPlugins": {
+    "cowork-plugin-management@synced": false
+  },
+  "modelSettings": {
+    "claude-fable-5-2": {
+      "effortLevel": "high",
+      "autoCompactWindow": 1000000
+    },
+    "claude-opus-5-5": {
+      "effortLevel": "xhigh",
+      "autoCompactWindow": 1000000
+    },
+    "claude-sonnet-5-5": {
+      "autoCompactWindow": 1000000
+    },
+    "claude-haiku-5-5": {
+      "autoCompactWindow": 1000000
+    },
+    "claude-fable-5-1": {
+      "autoCompactWindow": 1000000
+    },
+    "claude-sonnet-5": {
+      "autoCompactWindow": 1000000
+    },
+    "claude-opus-5": {
+      "autoCompactWindow": 1000000
+    },
+    "claude-fable-5": {
+      "autoCompactWindow": 1000000
+    },
+    "claude-opus-4-8": {
+      "autoCompactWindow": 1000000
+    },
+    "claude-opus-4-7": {
+      "autoCompactWindow": 1000000
+    }
+  },
+  "autoUpdatesChannel": "latest",
   "tui": "fullscreen",
   "skipDangerousModePermissionPrompt": true,
   "skipWorkflowUsageWarning": true,
   "theme": "dark",
+  "switchModelsOnFlag": false,
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,
   "autoMode": {
